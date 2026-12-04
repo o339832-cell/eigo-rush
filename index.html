@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英GOラッシュ!</title>
+
+<style>
+body{
+    font-family:sans-serif;
+    text-align:center;
+    background:#f5f5f5;
+    margin:0;
+}
+
+.screen{
+    display:none;
+    padding:20px;
+}
+
+.active{
+    display:block;
+}
+
+textarea{
+    width:90%;
+    height:300px;
+}
+
+input{
+    padding:10px;
+    font-size:20px;
+}
+
+button{
+    padding:10px 20px;
+    font-size:18px;
+    margin:5px;
+}
+
+#word{
+    font-size:40px;
+    margin:20px;
+    font-weight:bold;
+}
+
+#timer{
+    font-size:32px;
+    color:red;
+}
+
+#life{
+    font-size:24px;
+}
+
+#combo{
+    font-size:28px;
+    color:blue;
+    font-weight:bold;
+}
+
+#score{
+    font-size:28px;
+    color:green;
+    font-weight:bold;
+}
+
+#effect{
+
+    position:fixed;
+
+    top:40%;
+    left:50%;
+
+    transform:
+    translate(-50%,-50%);
+
+    font-size:60px;
+
+    font-weight:bold;
+
+    color:gold;
+
+    text-shadow:
+    3px 3px 8px black;
+
+    display:none;
+
+    z-index:999;
+
+}
+
+#rank{
+
+    font-size:48px;
+
+    font-weight:bold;
+
+    color:gold;
+}
+
+
+</style>
+</head>
+<body>
+
+<div id="titleScreen" class="screen active">
+    <h1>英GOラッシュ!</h1>
+
+    <select id="setSelect">
+</select>
+
+<select id="gameMode">
+
+<option value="normal">
+通常モード（30問）
+</option>
+
+<option value="allWords">
+100単語チャレンジ
+</option>
+
+<option value="allSets">
+全セットチャレンジ
+</option>
+
+</select>
+
+<select id="recommendMode">
+
+<option value="">
+おすすめ単語帳
+</option>
+
+<option value="hs1">
+高校受験 初級
+</option>
+
+<option value="hs2">
+高校受験 中級
+</option>
+
+<option value="hs3">
+高校受験 上級
+</option>
+
+<option value="un1">
+大学受験 初級
+</option>
+
+<option value="un2">
+大学受験 中級
+</option>
+
+<option value="un3">
+大学受験 上級
+</option>
+
+</select>
+
+<label>
+
+<input
+type="checkbox"
+id="includeOfficial">
+
+公式単語帳を含める
+
+</label>
+
+<button onclick="loadRecommendedSet()">
+読込
+</button>
+
+
+    <p>
+    1行につき<br>
+    英単語,意味<br>
+    の形式で入力
+    </p>
+
+    <textarea id="wordInput" placeholder="
+apple,りんご
+dog,犬
+book,本"></textarea>
+
+<h3>登録単語一覧</h3>
+
+<div id="wordList"></div>
+
+    <br>
+
+    <button onclick="startGame()">スタート</button>
+</div>
+
+<div id="gameScreen" class="screen">
+
+    <h2 id="questionNumber"></h2>
+
+    <div id="life"></div>
+
+    <div id="combo"></div>
+
+    <div id="score"></div>
+
+    <div id="timer"></div>
+
+    <div id="word"></div>
+
+    <div id="effect"></div>
+
+    <input id="answer" type="text">
+
+    <button onclick="checkAnswer()">Enter</button>
+
+</div>
+
+<div id="gameOverScreen" class="screen">
+
+    <h1>ゲームオーバー</h1>
+
+    <p id="finalScore"></p>
+
+    <button onclick="startReview()">
+復習モード
+</button>
+
+
+    <button onclick="backToTitle()">
+        タイトル画面へ戻る
+    </button>
+
+</div>
+
+<div id="clearScreen" class="screen">
+
+    <h1>クリア！</h1>
+
+    <p id="clearScore"></p>
+
+    <p id="rank"></p>
+
+    <button onclick="startReview()">
+    復習モード
+    </button>
+   
+    
+
+    <button onclick="backToTitle()">
+        タイトル画面へ戻る
+    </button>
+
+</div>
+
+<script>
+
+let wordSets = [];
+
+for(let i=0;i<100;i++){
+
+    wordSets.push([]);
+
+}
+
+let currentSet = 0;
+
+let words = [];
+
+let questions=[];
+
+let wrongQuestions=[];
+
+const savedData =
+
+localStorage.getItem(
+    "wordSets"
+);
+
+if(savedData){
+
+    const loaded =
+    JSON.parse(savedData);
+
+    for(
+        let i=0;
+        i<loaded.length && i<100;
+        i++
+    ){
+
+        wordSets[i] =
+        loaded[i];
+
+    }
+
+}
+
+
+function saveWordSets(){
+
+    localStorage.setItem(
+
+        "wordSets",
+
+        JSON.stringify(
+            wordSets
+        )
+
+    );
+
+}
+
+let current=0;
+let life=5;
+let timer=10;
+let interval;
+let combo=0;
+let score=0;
+let correctCount=0;
+
+function showScreen(id){
+
+    document
+    .querySelectorAll(".screen")
+    .forEach(s=>s.classList.remove("active"));
+
+    document
+    .getElementById(id)
+    .classList.add("active");
+}
+
+function createSetList(){
+
+    let html = "";
+
+    for(let i=0;i<100;i++){
+
+        html +=
+
+        `<option value="${i}">
+        セット${i+1}
+        </option>`;
+
+    }
+
+    document
+    .getElementById("setSelect")
+    .innerHTML = html;
+}
+
+function updateWordList(){
+
+    let html = "";
+
+    words.forEach((w,index)=>{
+
+        html += `
+        <div>
+
+            ${w.word}
+            :
+            ${w.meaning}
+
+            <button
+            onclick="editWord(${index})">
+
+            編集
+
+            </button>
+
+            <button
+            onclick="deleteWord(${index})">
+
+            削除
+
+            </button>
+
+        </div>
+        `;
+    });
+
+    document
+    .getElementById("wordList")
+    .innerHTML = html;
+}
+function editWord(index){
+
+    let newWord =
+    prompt(
+        "英単語を編集",
+        words[index].word
+    );
+
+    if(newWord===null){
+        return;
+    }
+
+    let newMeaning =
+    prompt(
+        "意味を編集",
+        words[index].meaning
+    );
+
+    if(newMeaning===null){
+        return;
+    }
+
+    words[index] = {
+
+        word:newWord,
+
+        meaning:newMeaning
+
+    };
+
+wordSets[currentSet] =
+[...words];
+
+saveWordSets();
+
+    document
+    .getElementById("wordInput")
+    .value =
+
+    words.map(w=>
+
+        `${w.word},${w.meaning}`
+
+    ).join("\n");
+
+    updateWordList();
+}
+
+function deleteWord(index){
+
+    const check = confirm(
+
+        words[index].word +
+
+        " を削除しますか？"
+
+    );
+
+    if(!check){
+        return;
+    }
+
+    words.splice(index,1);
+
+    wordSets[currentSet] =
+    [...words];
+
+    saveWordSets();
+
+    document
+    .getElementById("wordInput")
+    .value =
+
+    words.map(w=>
+
+        `${w.word},${w.meaning}`
+
+    ).join("\n");
+
+    updateWordList();
+}
+
+document
+.getElementById("setSelect")
+.addEventListener(
+"change",
+
+function(){
+
+    currentSet =
+    Number(this.value);
+
+    words =
+    [...wordSets[currentSet]];
+
+    document
+    .getElementById("wordInput")
+    .value =
+
+    words.map(w=>
+
+        `${w.word},${w.meaning}`
+
+    ).join("\n");
+
+    updateWordList();
+
+});
+
+function showPerfect(){
+
+    const effect =
+    document.getElementById(
+        "effect"
+    );
+
+    effect.textContent =
+    "PERFECT!";
+
+    effect.style.display =
+    "block";
+
+    setTimeout(()=>{
+
+        effect.style.display =
+        "none";
+
+    },800);
+
+}
+
+function showMiss(){
+
+    const effect =
+    document.getElementById(
+        "effect"
+    );
+
+    effect.textContent =
+    "MISS";
+
+    effect.style.color =
+    "red";
+
+    effect.style.display =
+    "block";
+
+    setTimeout(()=>{
+
+        effect.style.display =
+        "none";
+
+        effect.style.color =
+        "gold";
+
+    },800);
+
+}
+
+function getRank(rate){
+
+    if(rate >= 95){
+
+        return "S";
+
+    }
+
+    if(rate >= 80){
+
+        return "A";
+
+    }
+
+    if(rate >= 60){
+
+        return "B";
+
+    }
+
+    if(rate >= 40){
+
+        return "C";
+
+    }
+
+    return "D";
+
+}
+
+function shuffle(array){
+
+    for(let i=array.length-1;i>0;i--){
+
+        const j=Math.floor(Math.random()*(i+1));
+
+        [array[i],array[j]]
+        =[array[j],array[i]];
+    }
+
+    return array;
+}
+
+function startGame(){
+
+    const text=
+    document.getElementById("wordInput")
+    .value.trim();
+
+    if(!text){
+        alert("単語を入力してください");
+        return;
+    }
+
+    words=[];
+
+    const lines=text.split("\n");
+
+    if(lines.length>100){
+        alert("最大100単語です");
+        return;
+    }
+
+    for(let line of lines){
+
+        const parts=line.split(",");
+
+        if(parts.length<2) continue;
+
+        words.push({
+            word:parts[0].trim(),
+            meaning:parts[1].trim()
+        });
+    }
+
+wordSets[currentSet] =
+JSON.parse(
+JSON.stringify(words)
+);
+
+saveWordSets();
+
+    if(words.length===0){
+        alert("データがありません");
+        return;
+    }
+
+updateWordList();
+
+    const mode =
+document
+.getElementById(
+"gameMode"
+)
+.value;
+
+if(
+mode==="normal"
+){
+
+    questions =
+    shuffle(
+        [...words]
+    ).slice(
+        0,
+        Math.min(
+            30,
+            words.length
+        )
+    );
+
+}
+else if(
+mode==="allWords"
+){
+
+    questions =
+    shuffle(
+        [...words]
+    );
+
+}
+else if(
+mode==="allSets"
+){
+
+    questions = [];
+
+    const includeOfficial =
+
+    document
+    .getElementById(
+    "includeOfficial"
+    )
+    .checked;
+
+    wordSets.forEach(
+
+        (set,index)=>{
+
+            if(
+                !includeOfficial &&
+                index >= 82
+            ){
+                return;
+            }
+
+            questions.push(
+                ...set
+            );
+
+        }
+
+    );
+
+    questions =
+    shuffle(
+        questions
+    );
+
+}
+
+if(
+questions.length===0
+){
+
+    alert(
+        "出題する単語がありません"
+    );
+
+    return;
+}
+
+
+    current=0;
+    life=5;
+    combo=0;
+    score=0;
+    correctCount=0;
+    wrongQuestions=[];
+
+    showScreen("gameScreen");
+
+    nextQuestion();
+}
+
+function nextQuestion(){
+
+    if(life<=0){
+        gameOver();
+        return;
+    }
+
+    if(current>=questions.length){
+
+const accuracy =
+
+Math.round(
+
+correctCount
+/
+questions.length
+*100
+
+);
+
+const rank =
+
+getRank(
+accuracy
+);
+
+        document
+.getElementById("clearScore")
+.textContent=
+
+`${questions.length}問クリア！
+スコア: ${score}
+正答率: ${accuracy}%`;
+
+
+const rankElement =
+document.getElementById(
+    "rank"
+);
+
+rankElement.textContent =
+`ランク: ${rank}`;
+
+if(rank === "S"){
+
+    rankElement.style.color =
+    "gold";
+
+}
+else if(rank === "A"){
+
+    rankElement.style.color =
+    "limegreen";
+
+}
+else if(rank === "B"){
+
+    rankElement.style.color =
+    "deepskyblue";
+
+}
+else if(rank === "C"){
+
+    rankElement.style.color =
+    "orange";
+
+}
+else{
+
+    rankElement.style.color =
+    "red";
+
+}
+
+showScreen("clearScreen");
+
+return;
+
+}
+
+const q=questions[current];
+
+
+    document
+    .getElementById("questionNumber")
+    .textContent=
+    `問題 ${current+1}/${questions.length}`;
+
+    document
+    .getElementById("word")
+    .textContent=q.word;
+
+    document
+    .getElementById("life")
+    .textContent=
+    `ライフ: ${life}`;
+
+    document
+    .getElementById("combo")
+    .textContent=
+    `${combo} COMBO`;
+    
+   document
+   .getElementById("score")
+   .textContent=
+   `スコア: ${score}`;
+
+    document
+    .getElementById("answer")
+    .value="";
+
+    startTimer();
+}
+
+function startTimer(){
+
+    clearInterval(interval);
+
+    timer=10;
+
+    document
+    .getElementById("timer")
+    .textContent=
+    `残り ${timer} 秒`;
+
+    interval=setInterval(()=>{
+
+        timer--;
+
+        document
+        .getElementById("timer")
+        .textContent=
+        `残り ${timer} 秒`;
+
+        if(timer<=0){
+
+    clearInterval(interval);
+
+    life--;
+
+    combo=0;
+
+    wrongQuestions.push(
+        questions[current]
+    );
+
+    current++;
+
+    nextQuestion();
+}
+
+
+    },1000);
+}
+
+function checkAnswer(){
+
+    const input=
+    document
+    .getElementById("answer")
+    .value
+    .trim();
+
+    const correct=
+    questions[current]
+    .meaning;
+
+    clearInterval(interval);
+
+    if(input!==correct){
+
+    life--;
+
+    combo=0;
+
+    wrongQuestions.push(
+        questions[current]
+    );
+
+    showMiss();
+
+}else{
+
+    correctCount++;
+
+    combo++;
+
+    score +=
+    100 +
+    combo * 20 +
+    timer * 5;
+
+    showPerfect();
+
+}
+
+current++;
+
+nextQuestion();
+
+}
+
+
+document
+.getElementById("answer")
+.addEventListener("keydown",e=>{
+
+    if(e.key==="Enter"){
+        checkAnswer();
+    }
+
+});
+
+function gameOver(){
+
+    document
+.getElementById("finalScore")
+.textContent=
+
+`到達問題数: ${current}
+スコア: ${score}`;
+
+
+    showScreen("gameOverScreen");
+}
+
+function loadRecommendedSet(){
+
+    const mode =
+
+    document
+    .getElementById(
+    "recommendMode"
+    )
+    .value;
+
+    let selectedSets = [];
+
+    if(mode==="hs1"){
+
+        selectedSets =
+        [82,83,84];
+
+    }
+    else if(mode==="hs2"){
+
+        selectedSets =
+        [85,86,87];
+
+    }
+    else if(mode==="hs3"){
+
+        selectedSets =
+        [88,89,90];
+
+    }
+    else if(mode==="un1"){
+
+        selectedSets =
+        [91,92,93];
+
+    }
+    else if(mode==="un2"){
+
+        selectedSets =
+        [94,95,96];
+
+    }
+    else if(mode==="un3"){
+
+        selectedSets =
+        [97,98,99];
+
+    }
+
+    words = [];
+
+    selectedSets.forEach(
+        index=>{
+
+            words.push(
+                ...wordSets[index]
+            );
+
+        }
+    );
+
+    document
+    .getElementById(
+    "wordInput"
+    )
+    .value =
+
+    words.map(
+        w=>
+        `${w.word},${w.meaning}`
+    ).join("\n");
+
+    updateWordList();
+
+}
+
+function startReview(){
+
+    if(
+        wrongQuestions.length===0
+    ){
+
+        alert(
+            "復習する問題がありません"
+        );
+
+        return;
+    }
+
+    questions =
+[...wrongQuestions];
+
+wrongQuestions = [];
+
+    current = 0;
+
+    life = 5;
+
+    combo = 0;
+
+    score = 0;
+
+    correctCount = 0;
+
+    showScreen(
+        "gameScreen"
+    );
+
+    nextQuestion();
+}
+
+function backToTitle(){
+
+    clearInterval(interval);
+
+    updateWordList();
+
+    showScreen("titleScreen");
+}
+
+createSetList();
+
+words =
+[...wordSets[0]];
+
+document
+.getElementById(
+"wordInput"
+)
+.value =
+
+words.map(
+    w=>
+    `${w.word},${w.meaning}`
+).join("\n");
+
+updateWordList();
+
+</script>
+
+</body>
+</html>
